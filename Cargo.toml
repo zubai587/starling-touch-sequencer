@@ -13,3 +13,6 @@ libc = "0.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 ndk-sys = { version = "0.5" }
+
+[package.metadata]
+# `cargo sunrise-mod` / `sunrise-mod.toml` ke exact fields SDK ke mutabiq check karein
