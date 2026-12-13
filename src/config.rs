@@ -1,7 +1,7 @@
 //! Overlay and hook configuration defaults.
 
-use crate::models::{preset_mace_swap, HitButton};
-use crate::touch_hook::{HitDrawer, HudSnapshot};
+use crate::models::preset_mace_swap;
+use crate::touch_hook::{HitButton, HitDrawer, HudSnapshot};
 
 #[derive(Clone, Debug)]
 pub struct HostConfig {
