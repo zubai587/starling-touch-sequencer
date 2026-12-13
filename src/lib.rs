@@ -55,9 +55,19 @@ impl App {
         snap
     }
 
+    pub fn is_editor_open(&self) -> bool {
+        let ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
+        ui.editor_open
+    }
+
     pub fn push_ui_command(&self, cmd: UiCommand) {
         let mut ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
         ui.push_command(cmd);
+    }
+
+    pub fn drain_ui_commands(&self) -> Vec<UiCommand> {
+        let mut ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::take(&mut ui.pending_commands)
     }
 
     pub fn install_default_hooks(&self) -> usize {
