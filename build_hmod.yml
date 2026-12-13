@@ -1,0 +1,54 @@
+name: Build Starling HMOD
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android-hmod:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Setup Android NDK
+        uses: android-actions/setup-ndk@v2
+        with:
+          ndk-version: r26d
+          add-to-path: true
+
+      - name: Configure Cargo linker for aarch64-linux-android
+        run: |
+          mkdir -p ~/.cargo
+          NDK_TOOLCHAIN="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cat <<EOF > ~/.cargo/config.toml
+          [target.aarch64-linux-android]
+          linker = "$NDK_TOOLCHAIN/aarch64-linux-android24-clang"
+          ar = "$NDK_TOOLCHAIN/llvm-ar"
+          EOF
+
+      - name: Run unit tests on host
+        run: cargo test
+
+      - name: Build release .so for Android arm64
+        run: cargo build --release --target aarch64-linux-android
+
+      - name: Package .hmod archive
+        run: |
+          mkdir -p dist/hmod_pkg
+          cp mod.info dist/hmod_pkg/
+          cp target/aarch64-linux-android/release/libstarling_touch_sequencer.so dist/hmod_pkg/
+          (cd dist/hmod_pkg && zip -r ../starling_touch_sequencer.hmod .)
+
+      - name: Upload .hmod artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: starling-touch-sequencer-hmod
+          path: dist/starling_touch_sequencer.hmod
