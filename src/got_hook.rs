@@ -174,3 +174,53 @@ impl HookRegistry {
     }
 }
  
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static GAME_PAUSED: AtomicBool = AtomicBool::new(false);
+static EDITOR_OPEN_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Debug)]
+pub struct PauseButtonRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl PauseButtonRect {
+    pub const fn bottom_left() -> Self {
+        Self {
+            x: 0.03,
+            y: 0.86,
+            w: 0.14,
+            h: 0.08,
+        }
+    }
+
+    pub fn contains(&self, tx: f32, ty: f32) -> bool {
+        tx >= self.x && tx <= self.x + self.w && ty >= self.y && ty <= self.y + self.h
+    }
+}
+
+pub fn set_game_paused(paused: bool) {
+    GAME_PAUSED.store(paused, Ordering::Release);
+}
+
+pub fn is_game_paused() -> bool {
+    GAME_PAUSED.load(Ordering::Acquire)
+}
+
+/// Call on touch down/up with normalized screen coords (0.0..=1.0).
+/// Returns `true` if the bottom-left pause button was tapped.
+pub fn handle_pause_button_touch(tx: f32, ty: f32) -> bool {
+    if is_game_paused() && PauseButtonRect::bottom_left().contains(tx, ty) {
+        EDITOR_OPEN_REQUESTED.store(true, Ordering::Release);
+        return true;
+    }
+    false
+}
+
+/// Reads and clears the pending open-editor request.
+pub fn take_editor_open_request() -> bool {
+    EDITOR_OPEN_REQUESTED.swap(false, Ordering::AcqRel)
+}
