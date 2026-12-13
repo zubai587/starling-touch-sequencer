@@ -19,7 +19,7 @@ jobs:
           targets: aarch64-linux-android
 
       - name: Setup Android NDK
-        uses: android-actions/setup-ndk@v2
+        uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26d
           add-to-path: true
