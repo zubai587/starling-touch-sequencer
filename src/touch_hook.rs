@@ -193,7 +193,6 @@ impl TouchEngine {
         }
         out
     }
-
     fn process_editor(&mut self, f: &TouchFrame, out: &mut Outcome) {
         match f.action {
             TouchAction::Down(pid) => {
@@ -429,15 +428,14 @@ pub mod native {
         vec![HookRequest { symbol: symbol.to_string(), replacement: hook_get_event as usize }]
     }
 
-    /// Registers the touch hook via your hook installer if a valid symbol is available.
-    pub fn install_touch_hook(symbol: &str) -> bool {
+    /// Installs the touch hook into the global `HookRegistry`.
+    pub fn install_touch_hook(symbol: &str) -> usize {
         let reqs = hook_requests(symbol);
         if reqs.is_empty() {
-            return false;
+            return 0;
         }
-        // Connect to your hook manager's apply/install function when ready, e.g.:
-        // crate::got_hook::apply(&reqs);
-        true
+        let mut hooks = crate::app().hooks.lock().unwrap_or_else(|e| e.into_inner());
+        hooks.install(reqs)
     }
 
     unsafe fn decode(ev: *const AInputEvent) -> Option<TouchFrame> {
