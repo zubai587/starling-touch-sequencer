@@ -93,3 +93,34 @@ pub fn preset_mace_swap(id: u32) -> SequencePreset {
         ],
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ButtonLabel {
+    pub id: u32,
+    pub name: String,
+}
+
+impl ButtonLabel {
+    pub fn new(id: u32, name: impl Into<String>) -> Self {
+        let trimmed = name.into().trim().to_string();
+        Self {
+            id,
+            name: if trimmed.is_empty() {
+                format!("Button {}", id)
+            } else {
+                trimmed
+            },
+        }
+    }
+
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        let trimmed = name.into().trim().to_string();
+        if !trimmed.is_empty() {
+            self.name = trimmed;
+        }
+    }
+
+    pub fn editor_title(&self) -> String {
+        format!("Horizon Custom Button — {}", self.name)
+    }
+}
