@@ -497,9 +497,6 @@ pub mod native {
             }))
             .unwrap_or(false);
             
-                
-            }))
-            .unwrap_or(false);
             if consumed {
                 ndk_sys::AInputQueue_finishEvent(queue, ev, 1);
                 continue;
