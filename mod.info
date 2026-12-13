@@ -1,0 +1,9 @@
+{
+  "id": "starling_touch_sequencer",
+  "name": "Starling Touch Sequencer",
+  "version": "0.1.0",
+  "author": "Revento",
+  "target": "starling-sunrise",
+  "install_path": "/storage/emulated/0/Starling/sunrise-mods",
+  "library": "libstarling_touch_sequencer.so"
+}
