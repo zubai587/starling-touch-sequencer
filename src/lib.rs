@@ -188,3 +188,19 @@ pub extern "C" fn JNI_OnLoad(
     let _ = instance.install_default_hooks();
     0x0001_0006 // JNI_VERSION_1_6
 }
+impl App {
+    /// Har frame par call karo: agar bottom-left pause button tap hua ho to editor kholta hai.
+    pub fn poll_pause_editor_trigger(&self) -> bool {
+        if crate::got_hook::take_editor_open_request() {
+            self.push_ui_command(UiCommand::OpenEditor);
+            return true;
+        }
+        false
+    }
+}
+
+/// Jab game paused ho aur editor band ho, to bottom-left kone ka button rectangle (`x, y, w, h` pixels mein).
+pub fn pause_button_rect_px(screen_w: f32, screen_h: f32) -> (f32, f32, f32, f32) {
+    let r = crate::got_hook::PauseButtonRect::bottom_left();
+    (r.x * screen_w, r.y * screen_h, r.w * screen_w, r.h * screen_h)
+}
