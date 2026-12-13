@@ -1,4 +1,4 @@
-name: Build Starling HMOD
+name: Build Starling SMOD
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android-hmod:
+  build-android-smod:
     runs-on: ubuntu-latest
 
     steps:
@@ -40,15 +40,15 @@ jobs:
       - name: Build release .so for Android arm64
         run: cargo build --release --target aarch64-linux-android
 
-      - name: Package .hmod archive
+      - name: Package .smod archive
         run: |
-          mkdir -p dist/hmod_pkg
-          cp mod.info dist/hmod_pkg/
-          cp target/aarch64-linux-android/release/libstarling_touch_sequencer.so dist/hmod_pkg/
-          (cd dist/hmod_pkg && zip -r ../starling_touch_sequencer.hmod .)
+          mkdir -p dist/smod_pkg
+          cp sunrise-mod.toml dist/smod_pkg/
+          cp target/aarch64-linux-android/release/libstarling_touch_sequencer.so dist/smod_pkg/
+          (cd dist/smod_pkg && zip -r ../starling_touch_sequencer.smod .)
 
-      - name: Upload .hmod artifact
+      - name: Upload .smod artifact
         uses: actions/upload-artifact@v4
         with:
-          name: starling-touch-sequencer-hmod
-          path: dist/starling_touch_sequencer.hmod
+          name: starling-touch-sequencer-smod
+          path: dist/starling_touch_sequencer.smod
