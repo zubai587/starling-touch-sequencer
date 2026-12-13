@@ -491,9 +491,13 @@ pub mod native {
             let ev = *out;
             let consumed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 match (decode(ev), crate::app()) {
-                    (Some(frame), Some(app)) => handle_frame(&app, &frame),
+                    (Some(frame), app) => handle_frame(app, &frame),
                     _ => false,
                 }
+            }))
+            .unwrap_or(false);
+            
+                
             }))
             .unwrap_or(false);
             if consumed {
