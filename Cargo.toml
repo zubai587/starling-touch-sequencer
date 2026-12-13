@@ -11,4 +11,4 @@ crate-type = ["cdylib", "rlib"]
 log = "0.4"
 
 [target.'cfg(target_os = "android")'.dependencies]
-ndk-sys = { version = "0.5", features = ["motion-event", "input-queue"] }
+ndk-sys = { version = "0.5" }
