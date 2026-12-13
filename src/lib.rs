@@ -14,7 +14,6 @@ use std::sync::{Mutex, OnceLock};
 use config::OverlayConfig;
 use got_hook::HookRegistry;
 use input_bridge::UiInput;
-use mod_api::*;
 use overlay_ui::{OverlayUiState, UiCommand};
 use sequencer::Sequencer;
 use touch_hook::{HudSnapshot, TouchEngine};
@@ -93,18 +92,14 @@ pub fn app() -> &'static App {
     GLOBAL_APP.get_or_init(App::new)
 }
 
-#[derive(Default)]
-struct StarlingTouchSequencerMod;
-
-#[mod_api::sunrise_mod]
-impl Hooks for StarlingTouchSequencerMod {
-    fn register(
-        &self,
-        registrar: &mut dyn Registrar,
-        context: &RegistrationContext,
-    ) {
-        let _ = registrar;
-        let _ = context;
-        let _ = app().install_default_hooks();
-    }
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn JNI_OnLoad(
+    vm: *mut std::ffi::c_void,
+    _reserved: *mut std::ffi::c_void,
+) -> i32 {
+    let _ = vm;
+    let instance = app();
+    let _ = instance.install_default_hooks();
+    0x0001_0006 // JNI_VERSION_1_6
 }
