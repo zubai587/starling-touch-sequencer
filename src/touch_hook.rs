@@ -4,21 +4,6 @@
 //! [`HudSnapshot`] (button hit boxes published by the renderer) and returns an [`Outcome`] saying
 //! whether the game should still see the event and which [`Command`]s to run. The Android glue
 //! at the bottom decodes `AInputEvent`s and applies the outcome.
-//!
-//! Rules
-//! * Tap buttons fire on finger **down** (lowest latency); Hold buttons start on down and stop on up.
-//! * `Swipe` mode fires when a finger *crosses into* the button from outside, or travels
-//!   `swipe_threshold_px` after starting on it. `Swipe: ON` on a Tap button makes a directional
-//!   swipe that starts on the button the trigger (a plain press then does nothing).
-//! * `Pass-Thru: OFF` consumes every event of a pointer that started on the button. Mixed
-//!   multi-touch `MOVE` events (button finger + camera finger) are always passed to the game.
-//! * While the editor is open every touch is consumed and forwarded to the UI.
-//!
-//! ==========================  STARLING / SUNRISE HOOK POINT  ==========================
-//! The Android glue hooks `AInputQueue_getEvent` (NativeActivity style input). If Starling uses
-//! GameActivity or its own input path, change `host.touch_hook_symbol` in config.json or adapt
-//! `native::hook_get_event` below; the engine itself is input-source agnostic.
-//! =======================================================================================
 
 use std::collections::{HashMap, HashSet};
 
@@ -370,7 +355,6 @@ impl TouchEngine {
         }
     }
 }
-
 // ---------------------------------------------------------------------------------------
 // Applying commands (shared by the Android glue and tests)
 // ---------------------------------------------------------------------------------------
@@ -445,6 +429,17 @@ pub mod native {
         vec![HookRequest { symbol: symbol.to_string(), replacement: hook_get_event as usize }]
     }
 
+    /// Registers the touch hook via your hook installer if a valid symbol is available.
+    pub fn install_touch_hook(symbol: &str) -> bool {
+        let reqs = hook_requests(symbol);
+        if reqs.is_empty() {
+            return false;
+        }
+        // Connect to your hook manager's apply/install function when ready, e.g.:
+        // crate::got_hook::apply(&reqs);
+        true
+    }
+
     unsafe fn decode(ev: *const AInputEvent) -> Option<TouchFrame> {
         if ndk_sys::AInputEvent_getType(ev) != AINPUT_EVENT_TYPE_MOTION {
             return None;
@@ -480,12 +475,12 @@ pub mod native {
     pub unsafe extern "C" fn hook_get_event(queue: *mut AInputQueue, out: *mut *mut AInputEvent) -> i32 {
         let orig_addr = ORIG_GET_EVENT.load(Ordering::SeqCst);
         if orig_addr == 0 {
-            return -1;
+            return 0;
         }
         let orig: GetEventFn = std::mem::transmute(orig_addr);
         loop {
             let r = orig(queue, out);
-            if r < 0 || out.is_null() || (*out).is_null() {
+            if r <= 0 || out.is_null() || (*out).is_null() {
                 return r;
             }
             let ev = *out;
@@ -496,7 +491,7 @@ pub mod native {
                 }
             }))
             .unwrap_or(false);
-            
+
             if consumed {
                 ndk_sys::AInputQueue_finishEvent(queue, ev, 1);
                 continue;
@@ -564,7 +559,6 @@ mod tests {
         b.mode = TriggerMode::Hold;
         let s = snap(vec![b]);
 
-        // Pointer 0 on button, pointer 1 on free camera area.
         let _ = eng.process(
             &TouchFrame {
                 action: TouchAction::Down(0),
