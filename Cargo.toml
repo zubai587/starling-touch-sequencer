@@ -1,0 +1,14 @@
+[package]
+name = "starling_touch_sequencer"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "starling_touch_sequencer"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk-sys = { version = "0.5", features = ["motion-event", "input-queue"] }
