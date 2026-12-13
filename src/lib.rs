@@ -130,12 +130,13 @@ impl App {
         screen_h: f32,
         slot_delays_ms: &[u32],
     ) -> Vec<DrawCommand> {
+        let _ = self.poll_pause_editor_trigger();
         let frame = self.build_editor_frame(screen_w, screen_h, slot_delays_ms.len());
         let snap = self.hud_snapshot();
         let ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
         let palette = ThemePalette::default();
 
-        let mut cmds = build_hud_draw_commands(&snap, &palette);
+        let mut cmds = build_hud_draw_commands(&snap, &palette, screen_w, screen_h);
         cmds.extend(build_editor_draw_commands(
             &frame,
             &ui,
@@ -163,6 +164,15 @@ impl App {
         let mut hooks = self.hooks.lock().unwrap_or_else(|e| e.into_inner());
         hooks.install(requests)
     }
+
+    /// Har frame par call karo: agar bottom-left pause button tap hua ho to editor kholta hai.
+    pub fn poll_pause_editor_trigger(&self) -> bool {
+        if crate::got_hook::take_editor_open_request() {
+            self.push_ui_command(UiCommand::OpenEditor);
+            return true;
+        }
+        false
+    }
 }
 
 impl Default for App {
@@ -177,6 +187,17 @@ pub fn app() -> &'static App {
     GLOBAL_APP.get_or_init(App::new)
 }
 
+/// Jab game paused ho aur editor band ho, to bottom-left kone ka button rectangle (`x, y, w, h` pixels mein).
+pub fn pause_button_rect_px(screen_w: f32, screen_h: f32) -> (f32, f32, f32, f32) {
+    let r = crate::got_hook::PauseButtonRect::bottom_left();
+    (
+        r.x * screen_w,
+        r.y * screen_h,
+        r.w * screen_w,
+        r.h * screen_h,
+    )
+}
+
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn JNI_OnLoad(
@@ -187,20 +208,4 @@ pub extern "C" fn JNI_OnLoad(
     let instance = app();
     let _ = instance.install_default_hooks();
     0x0001_0006 // JNI_VERSION_1_6
-}
-impl App {
-    /// Har frame par call karo: agar bottom-left pause button tap hua ho to editor kholta hai.
-    pub fn poll_pause_editor_trigger(&self) -> bool {
-        if crate::got_hook::take_editor_open_request() {
-            self.push_ui_command(UiCommand::OpenEditor);
-            return true;
-        }
-        false
-    }
-}
-
-/// Jab game paused ho aur editor band ho, to bottom-left kone ka button rectangle (`x, y, w, h` pixels mein).
-pub fn pause_button_rect_px(screen_w: f32, screen_h: f32) -> (f32, f32, f32, f32) {
-    let r = crate::got_hook::PauseButtonRect::bottom_left();
-    (r.x * screen_w, r.y * screen_h, r.w * screen_w, r.h * screen_h)
 }
