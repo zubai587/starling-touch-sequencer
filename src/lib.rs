@@ -5,6 +5,7 @@ pub mod got_hook;
 pub mod input_bridge;
 pub mod models;
 pub mod overlay_ui;
+pub mod renderer;
 pub mod sequencer;
 pub mod touch_hook;
 
@@ -16,6 +17,7 @@ use got_hook::HookRegistry;
 use input_bridge::{EditorLayout, UiInput};
 use models::ButtonLabel;
 use overlay_ui::{OverlayUiState, UiCommand};
+use renderer::{build_editor_draw_commands, build_hud_draw_commands, DrawCommand, ThemePalette};
 use sequencer::Sequencer;
 use touch_hook::{HudSnapshot, TouchEngine};
 
@@ -87,7 +89,12 @@ impl App {
     }
 
     /// Har frame par call karo: touch tap ko hit-test kar ke editor frame state banata hai.
-    pub fn build_editor_frame(&self, screen_w: f32, screen_h: f32, slot_count: usize) -> EditorFrameState {
+    pub fn build_editor_frame(
+        &self,
+        screen_w: f32,
+        screen_h: f32,
+        slot_count: usize,
+    ) -> EditorFrameState {
         let layout = EditorLayout::compute(screen_w, screen_h, slot_count);
 
         let is_open = self.is_editor_open();
@@ -115,6 +122,27 @@ impl App {
             selected_slot: ui.selected_slot,
             layout,
         }
+    }
+
+    pub fn build_draw_commands(
+        &self,
+        screen_w: f32,
+        screen_h: f32,
+        slot_delays_ms: &[u32],
+    ) -> Vec<DrawCommand> {
+        let frame = self.build_editor_frame(screen_w, screen_h, slot_delays_ms.len());
+        let snap = self.hud_snapshot();
+        let ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
+        let palette = ThemePalette::default();
+
+        let mut cmds = build_hud_draw_commands(&snap, &palette);
+        cmds.extend(build_editor_draw_commands(
+            &frame,
+            &ui,
+            slot_delays_ms,
+            &palette,
+        ));
+        cmds
     }
 
     pub fn install_default_hooks(&self) -> usize {
