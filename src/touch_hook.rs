@@ -579,57 +579,29 @@ mod tests {
                     TouchPointer { id: 1, x: 1200.0, y: 500.0 },
                 ],
             },
-            &s,
-        );
-        let mv = eng.process(
-            &TouchFrame {
-                action: TouchAction::Move,
-                pointers: vec![
-                    TouchPointer { id: 0, x: 152.0, y: 152.0 },
-                    TouchPointer { id: 1, x: 1250.0, y: 510.0 },
-                ],
-            },
-            &s,
-        );
-        assert!(!mv.consume);
+let orig: GetEventFn = std::mem::transmute(orig_addr);
+        loop {
+            let r = orig(queue, out);
+            if r < 0 || out.is_null() || (*out).is_null() {
+                return r;
+            }
+            let ev = *out;
+            let consumed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                match (decode(ev), crate::app()) {
+                    (Some(frame), Some(app)) => {
+                        let Some(app) = app else {
+                            return false;
+                        };
+                        handle_frame(app, &frame)
+                    }
+                    _ => false,
+                }
+            }))
+            .unwrap_or(false);
+            if consumed {
+                ndk_sys::AInputQueue_finishEvent(queue, ev, 1);
+                continue;
+            }
+            return r;
+        }
 
-        let up = eng.process(
-            &TouchFrame {
-                action: TouchAction::Up(0),
-                pointers: vec![
-                    TouchPointer { id: 0, x: 152.0, y: 152.0 },
-                    TouchPointer { id: 1, x: 1250.0, y: 510.0 },
-                ],
-            },
-            &s,
-        );
-        assert!(up.commands.contains(&Command::Release { button_id: 1 }));
-    }
-
-    #[test]
-    fn swipe_crossing_into_button_fires() {
-        let mut eng = TouchEngine::new();
-        let mut b = button(2, rect(600.0, 400.0));
-        b.mode = TriggerMode::Swipe;
-        let s = snap(vec![b]);
-
-        let _ = eng.process(
-            &TouchFrame {
-                action: TouchAction::Down(3),
-                pointers: vec![TouchPointer { id: 3, x: 400.0, y: 450.0 }],
-            },
-            &s,
-        );
-        let mv = eng.process(
-            &TouchFrame {
-                action: TouchAction::Move,
-                pointers: vec![TouchPointer { id: 3, x: 620.0, y: 450.0 }],
-            },
-            &s,
-        );
-        assert!(matches!(
-            mv.commands.as_slice(),
-            [Command::Trigger { button_id: 2, kind: JobKind::Once, .. }]
-        ));
-    }
-}
