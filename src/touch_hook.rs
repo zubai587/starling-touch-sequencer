@@ -193,6 +193,7 @@ impl TouchEngine {
         }
         out
     }
+
     fn process_editor(&mut self, f: &TouchFrame, out: &mut Outcome) {
         match f.action {
             TouchAction::Down(pid) => {
@@ -354,6 +355,7 @@ impl TouchEngine {
         }
     }
 }
+
 // ---------------------------------------------------------------------------------------
 // Applying commands (shared by the Android glue and tests)
 // ---------------------------------------------------------------------------------------
@@ -381,6 +383,24 @@ pub fn apply_commands(app: &crate::App, commands: Vec<Command>) {
 /// Feeds one frame through the global engine and applies the result. Returns `true` to consume.
 pub fn handle_frame(app: &crate::App, frame: &TouchFrame) -> bool {
     let snap = app.hud_snapshot();
+
+    if snap.w > 0.0 && snap.h > 0.0 {
+        let target_pt = match frame.action {
+            TouchAction::Down(pid) | TouchAction::Up(pid) => {
+                frame.pointers.iter().find(|p| p.id == pid).copied()
+            }
+            _ => None,
+        };
+        if let Some(p) = target_pt {
+            let nx = p.x / snap.w;
+            let ny = p.y / snap.h;
+            if crate::got_hook::handle_pause_button_touch(nx, ny) {
+                let _ = app.poll_pause_editor_trigger();
+                return true;
+            }
+        }
+    }
+
     let outcome = {
         let mut engine = app.touch.lock().unwrap_or_else(|e| e.into_inner());
         let o = engine.process(frame, &snap);
