@@ -13,10 +13,22 @@ use std::sync::{Mutex, OnceLock};
 
 use config::OverlayConfig;
 use got_hook::HookRegistry;
-use input_bridge::UiInput;
+use input_bridge::{EditorLayout, UiInput};
+use models::ButtonLabel;
 use overlay_ui::{OverlayUiState, UiCommand};
 use sequencer::Sequencer;
 use touch_hook::{HudSnapshot, TouchEngine};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditorFrameState {
+    pub open: bool,
+    pub title: String,
+    pub button_name: String,
+    pub renaming: bool,
+    pub active_tab: u8,
+    pub selected_slot: usize,
+    pub layout: EditorLayout,
+}
 
 pub struct App {
     pub config: Mutex<OverlayConfig>,
@@ -68,6 +80,41 @@ impl App {
     pub fn drain_ui_commands(&self) -> Vec<UiCommand> {
         let mut ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::take(&mut ui.pending_commands)
+    }
+
+    pub fn set_button_name(&self, name: impl Into<String>) {
+        self.push_ui_command(UiCommand::SetButtonName(name.into()));
+    }
+
+    /// Har frame par call karo: touch tap ko hit-test kar ke editor frame state banata hai.
+    pub fn build_editor_frame(&self, screen_w: f32, screen_h: f32, slot_count: usize) -> EditorFrameState {
+        let layout = EditorLayout::compute(screen_w, screen_h, slot_count);
+
+        let is_open = self.is_editor_open();
+        if is_open {
+            let tap_opt = {
+                let mut inp = self.ui_input.lock().unwrap_or_else(|e| e.into_inner());
+                inp.take_tap(16.0)
+            };
+            if let Some(pt) = tap_opt {
+                if let Some(cmd) = layout.hit_command(pt.x, pt.y) {
+                    self.push_ui_command(cmd);
+                }
+            }
+        }
+
+        let ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
+        let label = ButtonLabel::new(0, ui.button_name.clone());
+
+        EditorFrameState {
+            open: ui.editor_open,
+            title: label.editor_title(),
+            button_name: label.name,
+            renaming: ui.renaming,
+            active_tab: ui.active_tab,
+            selected_slot: ui.selected_slot,
+            layout,
+        }
     }
 
     pub fn install_default_hooks(&self) -> usize {
