@@ -17,7 +17,9 @@ use got_hook::HookRegistry;
 use input_bridge::{EditorLayout, UiInput};
 use models::ButtonLabel;
 use overlay_ui::{OverlayUiState, UiCommand};
-use renderer::{build_editor_draw_commands, build_hud_draw_commands, DrawCommand, ThemePalette};
+use renderer::{
+    build_editor_draw_commands, build_hud_draw_commands, ColorRgba, DrawCommand, ThemePalette,
+};
 use sequencer::Sequencer;
 use touch_hook::{HudSnapshot, TouchEngine};
 
@@ -196,6 +198,58 @@ pub fn pause_button_rect_px(screen_w: f32, screen_h: f32) -> (f32, f32, f32, f32
         r.w * screen_w,
         r.h * screen_h,
     )
+}
+
+pub fn rgba_u32(c: ColorRgba) -> u32 {
+    ((c.r as u32) << 24) | ((c.g as u32) << 16) | ((c.b as u32) << 8) | (c.a as u32)
+}
+
+/// `build_draw_commands` se banne wale commands ko host/screen draw API se render karo.
+pub fn render_overlay_commands(commands: Vec<DrawCommand>) {
+    for cmd in commands {
+        match cmd {
+            DrawCommand::FillRect { rect, color, radius } => {
+                let _rgba = rgba_u32(color);
+                // Apne host/event ka filled-rect method yahan call karo:
+                // rect.x, rect.y, rect.w, rect.h, radius, color.r, color.g, color.b, color.a
+                let _ = (rect.x, rect.y, rect.w, rect.h, radius, color);
+            }
+            DrawCommand::StrokeRect {
+                rect,
+                color,
+                thickness,
+                radius,
+            } => {
+                let _rgba = rgba_u32(color);
+                // Apne host/event ka outline/border-rect method yahan call karo:
+                // rect.x, rect.y, rect.w, rect.h, thickness, radius, color.r, color.g, color.b, color.a
+                let _ = (rect.x, rect.y, rect.w, rect.h, thickness, radius, color);
+            }
+            DrawCommand::Label {
+                x,
+                y,
+                scale,
+                color,
+                text,
+            } => {
+                let _rgba = rgba_u32(color);
+                // Apne host/event ka text/label draw method yahan call karo:
+                // x, y, scale, text.as_str(), color.r, color.g, color.b, color.a
+                let _ = (x, y, scale, color, text);
+            }
+        }
+    }
+}
+
+/// `client_tick_pre` hook ke andar call karne ke liye helper.
+pub fn on_client_tick_pre(paused: bool) {
+    crate::got_hook::set_game_paused(paused);
+}
+
+/// `render_gui_post` hook ke andar call karne ke liye helper.
+pub fn on_render_gui_post(screen_w: f32, screen_h: f32, slot_delays_ms: &[u32]) {
+    let commands = app().build_draw_commands(screen_w, screen_h, slot_delays_ms);
+    render_overlay_commands(commands);
 }
 
 #[cfg(target_os = "android")]
