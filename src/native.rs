@@ -111,20 +111,8 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut RenderGuiPostEvent<'_>,
     ) {
-        let enabled = {
-            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            state.enabled
-        };
-
-        if !enabled || host.hud_mode() != HudMode::AllVisible {
-            return;
-        }
-
-        let screen_w = 2400.0_f32;
-        let screen_h = 1080.0_f32;
-        let slot_delays: &[u32] = &[];
-
-        let commands = app().build_draw_commands(screen_w, screen_h, slot_delays);
-        render_overlay_commands(host, event, commands);
+        let _ = host;
+        event.draw.fill([10.0, 10.0, 140.0, 22.0], 0xCC00_0000);
+        event.draw.text("Touch Sequencer", [16.0, 15.0], 0xFFFF_FFFF, true);
     }
 }
