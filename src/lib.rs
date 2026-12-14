@@ -1,4 +1,4 @@
-//! Entry point and shared application state for Starling Touch Sequencer.
+//! Entry point and hooks for Starling Touch Sequencer (`sunrise_tweaks` structure).
 
 pub mod config;
 pub mod got_hook;
@@ -12,16 +12,20 @@ pub mod touch_hook;
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
+use mod_api::*;
+
 use config::OverlayConfig;
 use got_hook::HookRegistry;
 use input_bridge::{EditorLayout, UiInput};
 use models::ButtonLabel;
 use overlay_ui::{OverlayUiState, UiCommand};
 use renderer::{
-    build_editor_draw_commands, build_hud_draw_commands, ColorRgba, DrawCommand, ThemePalette,
+    build_editor_draw_commands, build_hud_draw_commands, DrawCommand, ThemePalette,
 };
 use sequencer::Sequencer;
 use touch_hook::{HudSnapshot, TouchEngine};
+
+const MOD_ID: &str = "starling_touch_sequencer";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorFrameState {
@@ -32,6 +36,18 @@ pub struct EditorFrameState {
     pub active_tab: u8,
     pub selected_slot: usize,
     pub layout: EditorLayout,
+}
+
+#[derive(Default)]
+struct State {
+    enabled: bool,
+    event_slots: u32,
+    paused: bool,
+}
+
+#[derive(Default)]
+struct Mod {
+    state: Mutex<State>,
 }
 
 pub struct App {
@@ -81,16 +97,6 @@ impl App {
         ui.push_command(cmd);
     }
 
-    pub fn drain_ui_commands(&self) -> Vec<UiCommand> {
-        let mut ui = self.ui_state.lock().unwrap_or_else(|e| e.into_inner());
-        std::mem::take(&mut ui.pending_commands)
-    }
-
-    pub fn set_button_name(&self, name: impl Into<String>) {
-        self.push_ui_command(UiCommand::SetButtonName(name.into()));
-    }
-
-    /// Har frame par call karo: touch tap ko hit-test kar ke editor frame state banata hai.
     pub fn build_editor_frame(
         &self,
         screen_w: f32,
@@ -99,8 +105,7 @@ impl App {
     ) -> EditorFrameState {
         let layout = EditorLayout::compute(screen_w, screen_h, slot_count);
 
-        let is_open = self.is_editor_open();
-        if is_open {
+        if self.is_editor_open() {
             let tap_opt = {
                 let mut inp = self.ui_input.lock().unwrap_or_else(|e| e.into_inner());
                 inp.take_tap(16.0)
@@ -124,6 +129,14 @@ impl App {
             selected_slot: ui.selected_slot,
             layout,
         }
+    }
+
+    pub fn poll_pause_editor_trigger(&self) -> bool {
+        if crate::got_hook::take_editor_open_request() {
+            self.push_ui_command(UiCommand::OpenEditor);
+            return true;
+        }
+        false
     }
 
     pub fn build_draw_commands(
@@ -166,15 +179,6 @@ impl App {
         let mut hooks = self.hooks.lock().unwrap_or_else(|e| e.into_inner());
         hooks.install(requests)
     }
-
-    /// Har frame par call karo: agar bottom-left pause button tap hua ho to editor kholta hai.
-    pub fn poll_pause_editor_trigger(&self) -> bool {
-        if crate::got_hook::take_editor_open_request() {
-            self.push_ui_command(UiCommand::OpenEditor);
-            return true;
-        }
-        false
-    }
 }
 
 impl Default for App {
@@ -189,7 +193,6 @@ pub fn app() -> &'static App {
     GLOBAL_APP.get_or_init(App::new)
 }
 
-/// Jab game paused ho aur editor band ho, to bottom-left kone ka button rectangle (`x, y, w, h` pixels mein).
 pub fn pause_button_rect_px(screen_w: f32, screen_h: f32) -> (f32, f32, f32, f32) {
     let r = crate::got_hook::PauseButtonRect::bottom_left();
     (
@@ -200,19 +203,16 @@ pub fn pause_button_rect_px(screen_w: f32, screen_h: f32) -> (f32, f32, f32, f32
     )
 }
 
-pub fn rgba_u32(c: ColorRgba) -> u32 {
-    ((c.r as u32) << 24) | ((c.g as u32) << 16) | ((c.b as u32) << 8) | (c.a as u32)
-}
-
-/// `build_draw_commands` se banne wale commands ko host/screen draw API se render karo.
-pub fn render_overlay_commands(commands: Vec<DrawCommand>) {
+fn render_overlay_commands(
+    host: &dyn ClientHost,
+    event: &mut RenderGuiPostEvent<'_>,
+    commands: Vec<DrawCommand>,
+) {
     for cmd in commands {
         match cmd {
             DrawCommand::FillRect { rect, color, radius } => {
-                let _rgba = rgba_u32(color);
-                // Apne host/event ka filled-rect method yahan call karo:
-                // rect.x, rect.y, rect.w, rect.h, radius, color.r, color.g, color.b, color.a
-                let _ = (rect.x, rect.y, rect.w, rect.h, radius, color);
+                // Apne host/event ka filled-rect method yahan call karo
+                let _ = (host, &mut *event, rect, color, radius);
             }
             DrawCommand::StrokeRect {
                 rect,
@@ -220,10 +220,8 @@ pub fn render_overlay_commands(commands: Vec<DrawCommand>) {
                 thickness,
                 radius,
             } => {
-                let _rgba = rgba_u32(color);
-                // Apne host/event ka outline/border-rect method yahan call karo:
-                // rect.x, rect.y, rect.w, rect.h, thickness, radius, color.r, color.g, color.b, color.a
-                let _ = (rect.x, rect.y, rect.w, rect.h, thickness, radius, color);
+                // Apne host/event ka border-rect method yahan call karo
+                let _ = (rect, color, thickness, radius);
             }
             DrawCommand::Label {
                 x,
@@ -232,24 +230,72 @@ pub fn render_overlay_commands(commands: Vec<DrawCommand>) {
                 color,
                 text,
             } => {
-                let _rgba = rgba_u32(color);
-                // Apne host/event ka text/label draw method yahan call karo:
-                // x, y, scale, text.as_str(), color.r, color.g, color.b, color.a
+                // Apne host/event ka text draw method yahan call karo
                 let _ = (x, y, scale, color, text);
             }
         }
     }
 }
 
-/// `client_tick_pre` hook ke andar call karne ke liye helper.
-pub fn on_client_tick_pre(paused: bool) {
-    crate::got_hook::set_game_paused(paused);
-}
+#[mod_api::sunrise_mod]
+impl Hooks for Mod {
+    fn register(
+        &self,
+        r: &mut dyn Registrar,
+        ctx: &RegistrationContext,
+    ) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.enabled = true;
+        if state.event_slots == 0 {
+            state.event_slots = 4;
+        }
+        let _ = MOD_ID;
+        let _ = (r, ctx);
+    }
 
-/// `render_gui_post` hook ke andar call karne ke liye helper.
-pub fn on_render_gui_post(screen_w: f32, screen_h: f32, slot_delays_ms: &[u32]) {
-    let commands = app().build_draw_commands(screen_w, screen_h, slot_delays_ms);
-    render_overlay_commands(commands);
+    fn client_tick_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ClientTickPreEvent,
+    ) {
+        let is_paused = {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            if !state.enabled {
+                return;
+            }
+            state.paused
+        };
+
+        crate::got_hook::set_game_paused(is_paused);
+
+        if is_paused {
+            return;
+        }
+
+        // Sequencer update yahan aayega
+        let _ = (host, event);
+    }
+
+    fn render_gui_post(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut RenderGuiPostEvent<'_>,
+    ) {
+        let enabled = {
+            let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.enabled
+        };
+        if !enabled {
+            return;
+        }
+
+        let screen_w = 2400.0_f32;
+        let screen_h = 1080.0_f32;
+        let slot_delays: &[u32] = &[];
+
+        let commands = app().build_draw_commands(screen_w, screen_h, slot_delays);
+        render_overlay_commands(host, event, commands);
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -259,7 +305,6 @@ pub extern "C" fn JNI_OnLoad(
     _reserved: *mut std::ffi::c_void,
 ) -> i32 {
     let _ = vm;
-    let instance = app();
-    let _ = instance.install_default_hooks();
-    0x0001_0006 // JNI_VERSION_1_6
+    let _ = app().install_default_hooks();
+    0x0001_0006
 }
