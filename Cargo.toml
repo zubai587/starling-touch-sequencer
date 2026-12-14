@@ -15,4 +15,4 @@ libc = "0.2"
 ndk-sys = { version = "0.5" }
 
 [package.metadata]
-# `cargo sunrise-mod` / `sunrise-mod.toml` ke exact fields SDK ke mutabiq check karein
+# Check exact sunrise-mod.toml / cargo sunrise-mod fields against the SDK
