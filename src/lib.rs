@@ -9,6 +9,9 @@ pub mod renderer;
 pub mod sequencer;
 pub mod touch_hook;
 
+#[cfg(feature = "sunrise")]
+pub mod native;
+
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
@@ -22,6 +25,16 @@ use renderer::{
 };
 use sequencer::Sequencer;
 use touch_hook::{HudSnapshot, TouchEngine};
+
+#[cfg(not(feature = "sunrise"))]
+pub fn build_mode() -> &'static str {
+    "portable"
+}
+
+#[cfg(feature = "sunrise")]
+pub fn build_mode() -> &'static str {
+    "sunrise"
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorFrameState {
@@ -90,7 +103,6 @@ impl App {
         self.push_ui_command(UiCommand::SetButtonName(name.into()));
     }
 
-    /// Har frame par call karo: touch tap ko hit-test kar ke editor frame state banata hai.
     pub fn build_editor_frame(
         &self,
         screen_w: f32,
@@ -123,6 +135,14 @@ impl App {
             selected_slot: ui.selected_slot,
             layout,
         }
+    }
+
+    pub fn poll_pause_editor_trigger(&self) -> bool {
+        if crate::got_hook::take_editor_open_request() {
+            self.push_ui_command(UiCommand::OpenEditor);
+            return true;
+        }
+        false
     }
 
     pub fn build_draw_commands(
@@ -165,15 +185,6 @@ impl App {
         let mut hooks = self.hooks.lock().unwrap_or_else(|e| e.into_inner());
         hooks.install(requests)
     }
-
-    /// Har frame par call karo: agar bottom-left pause button tap hua ho to editor kholta hai.
-    pub fn poll_pause_editor_trigger(&self) -> bool {
-        if crate::got_hook::take_editor_open_request() {
-            self.push_ui_command(UiCommand::OpenEditor);
-            return true;
-        }
-        false
-    }
 }
 
 impl Default for App {
@@ -188,7 +199,6 @@ pub fn app() -> &'static App {
     GLOBAL_APP.get_or_init(App::new)
 }
 
-/// Jab game paused ho aur editor band ho, to bottom-left kone ka button rectangle (`x, y, w, h` pixels mein).
 pub fn pause_button_rect_px(screen_w: f32, screen_h: f32) -> (f32, f32, f32, f32) {
     let r = crate::got_hook::PauseButtonRect::bottom_left();
     (
@@ -203,16 +213,6 @@ pub fn rgba_u32(c: ColorRgba) -> u32 {
     ((c.r as u32) << 24) | ((c.g as u32) << 16) | ((c.b as u32) << 8) | (c.a as u32)
 }
 
-/// Frame render ke waqt call karne ke liye helper.
-pub fn on_frame_render(screen_w: f32, screen_h: f32, slot_delays_ms: &[u32]) -> Vec<DrawCommand> {
-    app().build_draw_commands(screen_w, screen_h, slot_delays_ms)
-}
-
-/// Pause state update karne ke liye helper.
-pub fn set_paused_state(paused: bool) {
-    crate::got_hook::set_game_paused(paused);
-}
-
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn JNI_OnLoad(
@@ -222,5 +222,5 @@ pub extern "C" fn JNI_OnLoad(
     let _ = vm;
     let instance = app();
     let _ = instance.install_default_hooks();
-    0x0001_0006 // JNI_VERSION_1_6
+    0x0001_0006
 }
