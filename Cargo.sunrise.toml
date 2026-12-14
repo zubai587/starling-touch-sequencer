@@ -1,0 +1,20 @@
+[package]
+name = "starling_touch_sequencer"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "starling_touch_sequencer"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+log = "0.4"
+libc = "0.2"
+sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk-sys = "0.5"
+
+[features]
+default = ["sunrise"]
+sunrise = []
